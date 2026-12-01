@@ -123,6 +123,12 @@ test("every category preserves the design and canonical event-local times throug
   assert.equal(blank.start, null);
   assert.equal(blank.end, null);
   assert.equal(blank.location, "");
+  const unresolved = example();
+  unresolved.details.timezone = "";
+  const draft = custom.customEventPageData(unresolved);
+  assert.equal(draft.timezone, "");
+  assert.equal(draft.tz, "");
+  assert.equal(draft.startISO, null);
 });
 
 test("custom templates retain removable guest actions through save and guest rendering", () => {
@@ -788,6 +794,11 @@ test("custom field validation identifies dates, times, links and missing publica
   const reversed = example();
   reversed.details.endTime = "13:00";
   assert.equal(customEventFieldErrors(reversed, true).endTime, "End time must be after the start.");
+  reversed.details.timezone = "";
+  assert.equal(customEventFieldErrors(reversed, true, { requireTimezone: false }).endTime, "End time must be after the start.");
+  reversed.details.endTime = "15:00";
+  assert.deepEqual(customEventFieldErrors(reversed, true, { requireTimezone: false }), {});
+  assert.match(customEventFieldErrors(reversed, true).location, /city or full address/);
 });
 
 test("the generation endpoint requires auth, bounds media, throttles work, and never writes a draft", async (t) => {

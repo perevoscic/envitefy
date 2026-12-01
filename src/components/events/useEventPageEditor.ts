@@ -31,6 +31,7 @@ import { creationComposition, creationNativePayload } from "@/lib/create/editor-
 import { UNIFIED_CREATION_ENABLED } from "@/lib/create/release";
 import type { EventUrlUpdate } from "./EventUrlEditor";
 import { applyEventLocationTimezone, validEventTimeZone } from "@/lib/event-location-timezone";
+import type { useEventLocationTimezone } from "./useEventLocationTimezone";
 import { useEventEditorHistory } from "./useEventEditorHistory";
 import { acceptedSourceBaseline, applySourceChanges, eventSourceUrl, informationSourceFacts, readSourceUpdateState, snapshotSourceFacts, snapshotWithSourceFacts, sourceUpdateCutoff, type SourceChange, type SourceUpdateState } from "@/lib/event-source-updates";
 
@@ -80,6 +81,7 @@ export function useEventPageEditor<S extends object>({
   busy: externalBusy = false,
   onBusyChange,
   buildPayload,
+  resolveForSave,
   onSaved,
   savePage,
   published: suppliedPublished,
@@ -98,6 +100,7 @@ export function useEventPageEditor<S extends object>({
   busy?: boolean;
   onBusyChange?: (busy: boolean) => void;
   buildPayload?: () => Promise<EventEditorPayload>;
+  resolveForSave?: ReturnType<typeof useEventLocationTimezone>["resolveForSave"];
   onSaved?: (id: string) => void;
   savePage?: (publish: boolean, metadata?: { sourceUpdates?: SourceUpdateState }) => Promise<{ id: string; href: string; snapshot: object }>;
   published?: boolean;
@@ -215,14 +218,22 @@ export function useEventPageEditor<S extends object>({
     setError("");
     setMessage("");
   };
-  const latest = useRef({ snapshot, content, buildPayload });
+  const latest = useRef<{
+    snapshot: object;
+    buildPayload?: (captured: EditorSnapshot) => Promise<EventEditorPayload>;
+  }>({ snapshot });
   latest.current = {
     snapshot: composedSnapshot,
-    content,
     buildPayload: buildPayload
-      ? async () => {
+      ? async (captured) => {
           const originalPayload = await buildPayload();
-          const payload = applyEventLocationTimezone(creationNativePayload({ ...originalPayload, data: { ...originalPayload.data, ...(sourceUpdates ? { sourceUpdates: JSON.parse(JSON.stringify(sourceUpdates)) } : {}) } }, composedSnapshot), (snapshot as { data?: Record<string, any> }).data || {});
+          const payload = applyEventLocationTimezone(
+            creationNativePayload({
+              ...originalPayload,
+              data: { ...originalPayload.data, ...(captured.sourceUpdates ? { sourceUpdates: captured.sourceUpdates } : {}) },
+            }, captured),
+            (captured as { data?: Record<string, any> }).data || {},
+          );
           return !savePage
             ? {
                 ...payload,
@@ -271,16 +282,26 @@ export function useEventPageEditor<S extends object>({
     setError("");
     setMessage("");
     const capturedSnapshot = JSON.parse(JSON.stringify(latest.current.snapshot)) as EditorSnapshot;
-    const capturedContent = JSON.parse(JSON.stringify(latest.current.content)) as object;
     const builder = latest.current.buildPayload;
     clientDraftId.current ||= crypto.randomUUID();
     try {
       const dateFields = (capturedSnapshot as { data?: Record<string, any> }).data;
-      if (publish && dateFields?.date && dateFields?.time && !validEventTimeZone(dateFields.timezone)) {
-        throw new Error("Add the event city or full address so its local time can be confirmed.");
+      if ((publish || !id.current) && dateFields?.date && dateFields.time) {
+        const resolved = resolveForSave
+          ? await resolveForSave(dateFields, publish ? !published : "if-granted")
+          : dateFields;
+        if (publish && !validEventTimeZone(resolved?.timezone)) {
+          throw new Error("Add the event city or full address so its local time can be confirmed.");
+        }
+        if (resolved) Object.assign(dateFields, resolved);
+        else if (dateFields.timezone) {
+          dateFields.timezone = "";
+          delete dateFields.timezoneLocation;
+          delete dateFields.timezoneSource;
+        }
       }
       let href: string | undefined;
-      let savedContent = capturedContent;
+      let savedContent = eventEditorContent(capturedSnapshot);
       if (savePage) {
         const saved = await savePage(publish, { sourceUpdates: readSourceUpdateState(capturedSnapshot.sourceUpdates) });
         id.current = saved.id;
@@ -310,7 +331,7 @@ export function useEventPageEditor<S extends object>({
         if (publish && !builder) throw new Error("This event's fields are still loading.");
         const payload =
           publish && builder
-            ? await builder()
+            ? await builder(capturedSnapshot)
             : buildTemplateDraftPayload(
                 capturedSnapshot,
                 templateCategory,
@@ -334,7 +355,7 @@ export function useEventPageEditor<S extends object>({
           : buildEventPath(id.current, payload.title);
       } else if (publish) {
         if (!builder) throw new Error("This event's fields are still loading.");
-        const payload = await builder();
+        const payload = await builder(capturedSnapshot);
         if (template) {
           id.current = await template.persist(payload, "published", {
             navigate: false,
@@ -422,10 +443,10 @@ export function useEventPageEditor<S extends object>({
       onBusyChange?.(false);
     }
   };
-  const currentPublisher = useRef<() => Promise<void>>(async () => {});
-  currentPublisher.current = () => perform(true, !published);
+  const currentPublisher = useRef<(publish?: boolean) => Promise<void>>(async () => {});
+  currentPublisher.current = (publish = true) => perform(publish, publish && !published);
   const registerPublisher = template?.registerPublisher;
-  useEffect(() => editorReady ? registerPublisher?.(() => currentPublisher.current()) : undefined, [registerPublisher, editorReady]);
+  useEffect(() => editorReady ? registerPublisher?.((publish) => currentPublisher.current(publish)) : undefined, [registerPublisher, editorReady]);
   const progress = useEventProgress({
     snapshot: eventEditorChangeContent(content),
     ready: editorReady,

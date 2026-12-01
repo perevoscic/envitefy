@@ -6,13 +6,12 @@ const { chromium } = require("playwright");
 const compiled = require("next/dist/compiled/webpack/webpack");
 compiled.init();
 
-test("signup and login remain scrollable with a reachable Close on short screens", { timeout: 120000 }, async () => {
+test("signup and login stay reachable on short screens and failed sign-in attempts can be retried", { timeout: 120000 }, async () => {
   const output = path.resolve(".qa/auth-modal-browser");
   fs.mkdirSync(output, { recursive: true });
   const mocks = path.join(output, "mocks.tsx");
   fs.writeFileSync(mocks, `
     export function useSidebar() { return { setIsCollapsed() {} }; }
-    export function signIn() { throw new Error("This layout test must never submit authentication"); }
     export default function Link({ children, ...props }) { return <a {...props}>{children}</a>; }
   `);
   await new Promise((resolve, reject) => {
@@ -23,7 +22,7 @@ test("signup and login remain scrollable with a reachable Close on short screens
       plugins: [new compiled.webpack.DefinePlugin({ "process.env": JSON.stringify({ NODE_ENV: "development" }) })],
       resolve: {
         extensions: [".tsx", ".ts", ".js"],
-        alias: { "@/app/sidebar-context": mocks, "next-auth/react": mocks, "next/link": mocks, "@": path.resolve("src") },
+        alias: { "@/app/sidebar-context": mocks, "next/link": mocks, "@": path.resolve("src") },
       },
       module: { rules: [{ test: /\.[jt]sx?$/, exclude: /node_modules/, use: path.resolve("scripts/lib/create-guest-ts-loader.cjs") }, { test: /\.css$/, use: path.resolve("scripts/lib/event-editor-css-loader.cjs") }] },
     });
@@ -43,7 +42,7 @@ test("signup and login remain scrollable with a reachable Close on short screens
     page.on("pageerror", error => errors.push(error.message));
     await page.route("**/*", route => {
       const url = new URL(route.request().url());
-      if (url.pathname === "/fixture.js") return route.fulfill({ contentType: "text/javascript", body: script });
+      if (url.pathname === "/fixture.js") return route.fulfill({ contentType: "text/javascript; charset=utf-8", body: script });
       if (url.hostname === "auth-modal.test" && url.pathname === "/") return route.fulfill({
         contentType: "text/html",
         body: `<html><head><meta name="viewport" content="width=device-width,initial-scale=1"><style>${css}</style></head><body><main id="root"></main><script src="/fixture.js"></script></body></html>`,
@@ -95,6 +94,59 @@ test("signup and login remain scrollable with a reachable Close on short screens
     await page.keyboard.press("Escape");
     await page.getByRole("button", { name: "Open publish signup", exact: true }).click();
     await page.screenshot({ path: path.join(output, "publish-signup-390x568.png") });
+    await page.keyboard.press("Escape");
+    await page.getByRole("button", { name: "Open login", exact: true }).click();
+    const login = page.getByRole("dialog", { name: "Log in" });
+    await login.getByPlaceholder("Email").fill("host@example.test");
+    const password = login.getByPlaceholder("Password", { exact: true });
+    await password.fill("local fixture password");
+    const signIn = login.getByRole("button", { name: "Sign in", exact: true });
+    const origin = "http://auth-modal.test";
+    let response = "offline";
+    await page.route("**/api/auth/**", route => {
+      const url = new URL(route.request().url());
+      if (url.pathname.endsWith("/providers")) return route.fulfill({ json: { credentials: { id: "credentials", type: "credentials" } } });
+      if (url.pathname.endsWith("/csrf")) return route.fulfill({ json: { csrfToken: "fixture-token" } });
+      if (url.pathname.endsWith("/session")) return route.fulfill({ json: { user: { email: "host@example.test" } } });
+      assert.equal(url.pathname, "/api/auth/callback/credentials");
+      if (response === "offline") return route.abort("failed");
+      if (response === "success") return route.fulfill({ json: { url: origin + "/" } });
+      return route.fulfill({ status: 401, json: { url: origin + "/api/auth/error?error=" + response } });
+    });
+    for (const [outcome, message] of [
+      ["offline", "Sign-in is temporarily unavailable. Please try again."],
+      ["CredentialsSignin", "Invalid email or password"],
+      ["SignInUnavailable", "Sign-in is temporarily unavailable. Please try again."],
+    ]) {
+      response = outcome;
+      await signIn.click();
+      await login.getByRole("alert").filter({ hasText: message }).waitFor({ timeout: 3000 });
+      assert.equal(await password.inputValue(), "local fixture password");
+      assert.equal(await signIn.isEnabled(), true);
+    }
+    response = "success";
+    await Promise.all([page.waitForNavigation(), signIn.click()]);
+    await page.getByRole("button", { name: "Open login", exact: true }).waitFor();
+    await login.waitFor({ state: "hidden" });
+    await page.getByRole("button", { name: "Open signup", exact: true }).click();
+    const signup = page.getByRole("dialog", { name: "Create an account", exact: true });
+    await signup.getByPlaceholder("First name").fill("Local");
+    await signup.getByPlaceholder("Last name").fill("Host");
+    await signup.getByPlaceholder("Email", { exact: true }).fill("host@example.test");
+    await signup.getByPlaceholder("Password", { exact: true }).fill("local fixture password");
+    await signup.getByPlaceholder("Confirm password", { exact: true }).fill("local fixture password");
+    await signup.getByRole("checkbox").check();
+    await page.route("**/api/auth/legal-acceptance", route => route.fulfill({ json: { ok: true } }));
+    await page.route("**/api/auth/signup-source", route => route.fulfill({ json: { ok: true } }));
+    let created = false;
+    await page.route("**/api/auth/signup", route => created ? route.fulfill({ json: { ok: true } }) : route.abort("failed"));
+    const create = signup.getByRole("button", { name: "Create account", exact: true });
+    await create.click();
+    await signup.getByRole("status").filter({ hasText: "Couldn’t confirm signup." }).waitFor();
+    created = true;
+    response = "offline";
+    await create.click();
+    await signup.getByRole("status").filter({ hasText: "Your account was created. Sign in to continue." }).waitFor();
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });

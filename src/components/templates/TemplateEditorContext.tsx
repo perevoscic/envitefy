@@ -85,8 +85,8 @@ export type TemplateEditorRuntime = {
   discardChanges?: () => Promise<void>;
   requestSave: () => Promise<void>;
   requestPublish: (mode?: "login" | "signup") => Promise<void>;
-  /** Resume the same native validation and publication path after authentication. */
-  registerPublisher: (publish: () => Promise<void>) => () => void;
+  /** Resume the same native draft or publication path after authentication. */
+  registerPublisher: (save: (publish?: boolean) => Promise<void>) => () => void;
   persist: (payload: TemplateHistoryPayload, status: "draft" | "published", options?: { navigate?: boolean; snapshot?: EditorSnapshot; showMessage?: boolean }) => Promise<string>;
   previewPhoto: (file: File) => string;
 };
@@ -195,7 +195,7 @@ export default function TemplateEditorProvider({
   const interacted = useRef(false);
   const busyRef = useRef(false);
   const pendingHandled = useRef(false);
-  const publisher = useRef<(() => Promise<void>) | null>(null);
+  const publisher = useRef<((publish?: boolean) => Promise<void>) | null>(null);
   const pendingLeaveSave = useRef<{
     draftId: string;
     resolve: () => void;
@@ -676,7 +676,8 @@ export default function TemplateEditorProvider({
   const requestSave = useCallback(async () => {
     trackTemplateEvent("template_save_attempt", category, templateId);
     if (authenticated) {
-      await saveDraft().catch((failure: Error) => setError(failure.message));
+      const save = category !== "signup-forms" && publisher.current ? publisher.current(false) : saveDraft();
+      await save.catch((failure: Error) => setError(failure.message));
       return;
     }
     if (!draft.current) return;
@@ -696,7 +697,7 @@ export default function TemplateEditorProvider({
     setAuthOpen(true);
   }, [authenticated, category, templateId, saveDraft, flush]);
 
-  const registerPublisher = useCallback((publish: () => Promise<void>) => {
+  const registerPublisher = useCallback((publish: (publish?: boolean) => Promise<void>) => {
     publisher.current = publish;
     setPublisherReady(true);
     return () => {
@@ -737,7 +738,7 @@ export default function TemplateEditorProvider({
       !editorReady ||
       !authenticated ||
       (!draft.current?.pendingSave && !publishing) ||
-      (publishing && (!publisherReady || !publisher.current)) ||
+      ((publishing || category !== "signup-forms") && (!publisherReady || !publisher.current)) ||
       pendingHandled.current
     )
       return;
@@ -746,19 +747,18 @@ export default function TemplateEditorProvider({
     trackTemplateEvent("template_auth_completed", category, templateId);
     const pending = pendingLeaveSave.current;
     const complete = async () => {
-      if (!publishing) return saveDraft();
+      if (!publishing && category === "signup-forms") return saveDraft();
       const current = draft.current!;
-      const nativePublish = publisher.current!;
+      const nativeSave = publisher.current!;
       const owner = activeAccount.current;
-      // Consume the explicit intent before running native validation/publication.
-      // A failed publish or later login must not replay it after a reload.
+      // A failed save or later login must not replay a previously requested write.
       current.pendingPublish = false;
       current.pendingSave = false;
       await flush().catch(() => {});
-      if (draft.current?.id !== current.id || publisher.current !== nativePublish || !owner || activeAccount.current !== owner) {
-        throw new Error("Your account or editor changed. Your edits are retained; choose Publish again when ready.");
+      if (draft.current?.id !== current.id || publisher.current !== nativeSave || !owner || activeAccount.current !== owner) {
+        throw new Error("Your account or editor changed. Your edits are retained. Save again when ready.");
       }
-      await nativePublish();
+      await nativeSave(publishing);
     };
     complete().then(() => {
       if (pending && pendingLeaveSave.current === pending && draft.current?.id === pending.draftId) {

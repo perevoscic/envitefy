@@ -809,8 +809,8 @@ function createSimpleCustomizePage(config: SimpleTemplateConfig) {
       router,
     ]);
 
-    useEventLocationTimezone({ data, setData, enabled: !progressLoading && creationReady, saved: editEventId ? eventHistoryClient.read(`/api/history/${encodeURIComponent(editEventId)}`)?.data : undefined });
-    const editor = useEventPageEditor({ snapshot: { data: { ...data, title: resolvedTitle }, advancedState, pageTemplateId, loadedDiscoverySource, isDiscoveryEdit }, restoreSnapshot: (snapshot) => { setData(snapshot.data); setAdvancedState(snapshot.advancedState); setPageTemplateId(snapshot.pageTemplateId); setLoadedDiscoverySource(snapshot.loadedDiscoverySource); setIsDiscoveryEdit(snapshot.isDiscoveryEdit); }, category: config.category, templateId: config.slug, eventId: editEventId, historyClient: eventHistoryClient, ready: !progressLoading && creationReady, busy: discoverBusy, onBusyChange: setSubmitting, buildPayload: buildEventPayload, onSaved: () => setDidExplicitSave(true) });
+    const { resolveForSave } = useEventLocationTimezone({ data, setData, enabled: !progressLoading && creationReady, saved: editEventId ? eventHistoryClient.read(`/api/history/${encodeURIComponent(editEventId)}`)?.data : undefined });
+    const editor = useEventPageEditor({ resolveForSave, snapshot: { data: { ...data, title: resolvedTitle }, advancedState, pageTemplateId, loadedDiscoverySource, isDiscoveryEdit }, restoreSnapshot: (snapshot) => { setData(snapshot.data); setAdvancedState(snapshot.advancedState); setPageTemplateId(snapshot.pageTemplateId); setLoadedDiscoverySource(snapshot.loadedDiscoverySource); setIsDiscoveryEdit(snapshot.isDiscoveryEdit); }, category: config.category, templateId: config.slug, eventId: editEventId, historyClient: eventHistoryClient, ready: !progressLoading && creationReady, busy: discoverBusy, onBusyChange: setSubmitting, buildPayload: buildEventPayload, onSaved: () => setDidExplicitSave(true) });
 
     const buildEventDetails = () => {
       const title = resolvedTitle || config.displayName;

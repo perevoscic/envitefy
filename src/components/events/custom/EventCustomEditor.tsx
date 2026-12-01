@@ -100,7 +100,15 @@ export default function EventCustomEditor({ initialPage }: { initialPage?: Custo
   const intakeId = search?.get("intake");
   const [activeSection, setActiveSection] = useState("main");
   const [page, setPage] = useState<CustomEventPage | null>(null);
-  useEventLocationTimezone({ data: page?.details || {}, enabled: Boolean(page), setData: updater => setPage(current => current ? { ...current, details: typeof updater === "function" ? updater(current.details) : updater } : current) });
+  const { resolveForSave } = useEventLocationTimezone({
+    data: page?.details || {},
+    enabled: Boolean(page),
+    setData: updater => setPage(current => {
+      if (!current) return current;
+      const details = typeof updater === "function" ? updater(current.details) : updater;
+      return current.details === details ? current : { ...current, details };
+    }),
+  });
   const currentPage = useRef(page);
   currentPage.current = page;
   const [baseline, setBaseline] = useState("");
@@ -273,28 +281,51 @@ export default function EventCustomEditor({ initialPage }: { initialPage?: Custo
       throw new Error(result.error || "Your wording could not be prepared. Please try again.");
     const details = applyCustomEventWording(current.details, customEventWording(result.details));
     preparedWording.current = JSON.stringify(customEventWording(details));
-    const next = { ...current, details };
-    setPage(next);
-    return next;
+    return { ...current, details };
   };
 
   const persist = async (status: "draft" | "published", navigate = true, metadata?: { sourceUpdates?: import("@/lib/event-source-updates").SourceUpdateState }) => {
     if (!page || saving.current || imageBusy)
       throw new Error("Wait for your event page to finish saving.");
-    setValidationMode(status);
-    if (Object.keys(customEventFieldErrors(page, status === "published")).length) {
+    const publishing = status === "published";
+    const validate = (candidate: CustomEventPage, requireTimezone: boolean) => {
+      if (!Object.keys(customEventFieldErrors(candidate, publishing, { requireTimezone })).length) return;
+      setValidationMode(status);
       setError("");
       setPreviewOnly(false);
       throw new Error("Correct the highlighted fields.");
-    }
+    };
+    validate(page, false);
+    setValidationMode(null);
     saving.current = true;
     setBusy(true);
     setError("");
     clientDraftId.current ||= crypto.randomUUID();
     try {
+      let candidate = page;
+      if ((publishing || !savedId.current) && page.details.date && page.details.time) {
+        const resolved = await resolveForSave(page.details, publishing ? !published : "if-granted");
+        if (!resolved && publishing) {
+          setValidationMode(status);
+          setPreviewOnly(false);
+          throw new Error("Add the event city or full address so its local time can be confirmed.");
+        }
+        if (resolved) candidate = { ...page, details: { ...page.details, ...resolved } };
+        else if (page.details.timezone) {
+          candidate = { ...page, details: { ...page.details, timezone: "", timezoneLocation: undefined, timezoneSource: undefined } };
+        }
+        if (publishing) validate(candidate, true);
+      }
+      const matchesCandidate = (current: CustomEventPage | null) =>
+        current === page || JSON.stringify(current) === JSON.stringify(candidate);
+      const prepared = publishing ? await prepareWording(candidate) : candidate;
+      if (prepared !== candidate) {
+        // Retain successful wording on a later save failure, without replacing newer edits.
+        setPage(current => matchesCandidate(current) ? prepared : current);
+      }
       const result = await saveCustomEventPage({
         historyFetch: eventHistoryClient.fetch,
-        page: status === "published" ? await prepareWording(page) : page,
+        page: prepared,
         status,
         eventId: savedId.current,
         clientDraftId: clientDraftId.current,
@@ -305,7 +336,7 @@ export default function EventCustomEditor({ initialPage }: { initialPage?: Custo
       const nextPublicSlug =
         typeof result.data.publicSlug === "string" ? result.data.publicSlug : savedPublicSlug;
       setSavedPublicSlug(nextPublicSlug);
-      setPage(result.page);
+      setPage(current => current === prepared || matchesCandidate(current) ? result.page : current);
       setBaseline(JSON.stringify(result.page));
       if (status === "published" && navigate)
         navigation.allowNavigation(() =>

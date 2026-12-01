@@ -39,21 +39,45 @@ export async function resolveEventLocationTimezone(query: string): Promise<strin
   url.searchParams.set("access_token", token);
   url.searchParams.set("q", query);
   url.searchParams.set("autocomplete", "false");
-  url.searchParams.set("types", "place,locality");
+  url.searchParams.set("types", "place,locality,street");
   url.searchParams.set("limit", "3");
   const response = await fetch(url, { cache: "no-store", signal: AbortSignal.timeout(8000) });
   if (!response.ok) return null;
   const raw = record(await response.json());
+  const queryWords = words(query);
+  const normalizedQuery = ` ${queryWords.join(" ")} `;
   const candidates = (Array.isArray(raw.features) ? raw.features : [])
     .map(record)
     .filter((feature) => {
       const p = record(feature.properties);
+      const context = record(p.context);
+      const name = text(p.name);
+      const namePhrase = ` ${words(name).join(" ")} `;
+      const region = text(context.region?.name);
       const geography = words(
-        [text(p.name), text(p.place_formatted), text(p.context?.region?.region_code)].join(" "),
+        [
+          name,
+          text(p.place_formatted),
+          region,
+          text(context.region?.region_code),
+          text(context.country?.country_code),
+          text(context.country?.country_code_alpha_3),
+        ].join(" "),
       );
-      return (
-        ["place", "locality"].includes(p.feature_type) &&
-        words(query).every((word) => geography.includes(word))
+      // A geocoder can return "Lagos" for the region written as "Lagos State".
+      const qualifiedRegion = ` ${words(region).join(" ").replace(/ state$/, "")} state `;
+      const queryWithoutRegion = region ? normalizedQuery.replace(qualifiedRegion, " ") : normalizedQuery;
+      if (queryWithoutRegion !== normalizedQuery) {
+        geography.push("state");
+      }
+      if (!name || !queryWithoutRegion.includes(namePhrase) || !queryWords.every((word) => geography.includes(word))) {
+        return false;
+      }
+      if (p.feature_type !== "street") return ["place", "locality"].includes(p.feature_type);
+      // A street name alone can refer to many places. Require the authored city too.
+      const outsideStreet = queryWithoutRegion.replace(namePhrase, " ");
+      return [text(context.place?.name), text(context.locality?.name)].some(
+        (city) => city && outsideStreet.includes(` ${words(city).join(" ")} `),
       );
     });
   if (candidates.length !== 1) return null;

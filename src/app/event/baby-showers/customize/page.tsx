@@ -690,8 +690,8 @@ const handleGalleryUpload = (e) => {
     return payload;
   }, [templateEditor, submitting, data, template.id, editEventId, router, heroImageSrc, selectedThemedPalette, themedBridal]);
 
-  useEventLocationTimezone({ data, setData, enabled: !_loadingExisting, saved: editEventId ? eventHistoryClient.read(`/api/history/${encodeURIComponent(editEventId)}`)?.data : undefined });
-    const editor = useEventPageEditor({ snapshot: { data, activeTemplateId, newHost, newRegistry }, restoreSnapshot: (snapshot) => { setData(snapshot.data); setActiveTemplateId(snapshot.activeTemplateId); setNewHost(snapshot.newHost); setNewRegistry(snapshot.newRegistry); }, category: isBridal ? "Bridal Showers" : "Baby Showers", templateId: activeTemplateId, eventId: editEventId, historyClient: eventHistoryClient, ready: !_loadingExisting, busy: false, onBusyChange: setSubmitting, buildPayload: buildEventPayload, templateCategory: isBridal ? "bridal-showers" : "baby-showers" });
+  const { resolveForSave } = useEventLocationTimezone({ data, setData, enabled: !_loadingExisting, saved: editEventId ? eventHistoryClient.read(`/api/history/${encodeURIComponent(editEventId)}`)?.data : undefined });
+    const editor = useEventPageEditor({ resolveForSave, snapshot: { data, activeTemplateId, newHost, newRegistry }, restoreSnapshot: (snapshot) => { setData(snapshot.data); setActiveTemplateId(snapshot.activeTemplateId); setNewHost(snapshot.newHost); setNewRegistry(snapshot.newRegistry); }, category: isBridal ? "Bridal Showers" : "Baby Showers", templateId: activeTemplateId, eventId: editEventId, historyClient: eventHistoryClient, ready: !_loadingExisting, busy: false, onBusyChange: setSubmitting, buildPayload: buildEventPayload, templateCategory: isBridal ? "bridal-showers" : "baby-showers" });
 
   // Render helpers instead of nested components so inputs keep focus across state updates.
   const renderMainMenu = () => (

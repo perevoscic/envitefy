@@ -93,7 +93,7 @@ export const EVENT_DETAIL_FIELDS = [
   "rsvpDeadline",
 ] as const;
 export type CustomEventDetails = Record<(typeof EVENT_DETAIL_FIELDS)[number], string> & {
-  timezoneSource?: "location" | "manual";
+  timezoneSource?: "location" | "creation-location" | "manual";
   timezoneLocation?: string;
   schoolTemplate?: SchoolTemplateKind;
   scanSchedule?: ScanSchedule;
@@ -258,7 +258,9 @@ export function normalizeCustomEventDetails(value: unknown): CustomEventDetails 
   const raw = record(value);
   if (!raw) return null;
   const details = emptyCustomEventDetails();
-  if (raw.timezoneSource === "location" || raw.timezoneSource === "manual") details.timezoneSource = raw.timezoneSource;
+  if (raw.timezoneSource === "location" || raw.timezoneSource === "creation-location" || raw.timezoneSource === "manual") {
+    details.timezoneSource = raw.timezoneSource;
+  }
   if (typeof raw.timezoneLocation === "string") details.timezoneLocation = raw.timezoneLocation.slice(0, 1000);
   const schoolTemplate = normalizeSchoolTemplate(raw.schoolTemplate);
   if (schoolTemplate) details.schoolTemplate = schoolTemplate;
@@ -378,6 +380,7 @@ export function customEventGalleryHref(category: CustomEventCategory): string {
 export function customEventPageData(page: CustomEventPage) {
   const d = page.details;
   const sourceCollection = page.sourceTemplateId?.split("--")[0];
+  const timezone = d.timezone || (d.time ? "" : "UTC");
   const start = d.date
     ? d.time && !d.timezone ? null : parseCalendarDateTimeToIso(`${d.date}${d.time ? `T${d.time}` : ""}`, d.timezone || "UTC")
     : null;
@@ -411,8 +414,8 @@ export function customEventPageData(page: CustomEventPage) {
     date: d.date,
     time: d.time,
     allDay: Boolean(d.date && !d.time),
-    timezone: d.timezone || "UTC",
-    tz: d.timezone || "UTC",
+    timezone,
+    tz: timezone,
     timezoneSource: d.timezoneSource,
     timezoneLocation: d.timezoneLocation,
     venue: d.venue,

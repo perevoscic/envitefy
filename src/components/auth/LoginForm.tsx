@@ -27,6 +27,8 @@ export type LoginFormProps = {
   switchModeLabel?: string;
 };
 
+const invalidCredentialsMessage = "Invalid email or password";
+
 export default function LoginForm({
   onSuccess,
   onAuthenticated,
@@ -61,8 +63,8 @@ export default function LoginForm({
         password,
         redirect: false,
         callbackUrl: successRedirectUrl,
-      });
-      if (result?.ok) {
+      }).catch(() => undefined);
+      if (result?.ok && !result.error) {
         if (onAuthenticated) { await onAuthenticated(); return; }
         // Keep the modal open until navigation so the current page does not flash.
         showAuthTransition("Logging you in…");
@@ -70,9 +72,12 @@ export default function LoginForm({
         window.location.replace(successRedirectUrl);
         return;
       }
-      setMessage("Invalid email or password");
-      setShake(true);
-      setTimeout(() => setShake(false), 320);
+      const invalidCredentials = result?.error === "CredentialsSignin";
+      setMessage(invalidCredentials ? invalidCredentialsMessage : "Sign-in is temporarily unavailable. Please try again.");
+      if (invalidCredentials) {
+        setShake(true);
+        setTimeout(() => setShake(false), 320);
+      }
     } finally {
       setSubmitting(false);
     }
@@ -187,7 +192,7 @@ export default function LoginForm({
               "border-white/16 bg-white/92 shadow-[inset_0_1px_2px_rgba(15,8,29,0.06)]",
             isInlineDark &&
               "!border-white/12 !bg-[#211338] !text-white !shadow-[inset_0_1px_2px_rgba(0,0,0,0.28)] autofill:!shadow-[0_0_0_1000px_var(--surface)_inset] placeholder:!text-white/62 focus-visible:!ring-[#f0d58f]",
-            message && "input-error",
+            message === invalidCredentialsMessage && "input-error",
             shake && "input-shake",
           )}
           placeholder="Password"
@@ -324,7 +329,7 @@ export default function LoginForm({
         </Button>
       )}
       {message ? (
-        <p className={cx("text-sm font-medium text-error", isInline && "text-[#ffd7d7]")}>
+        <p role="alert" className={cx("text-sm font-medium text-error", isInline && "text-[#ffd7d7]")}>
           {message}
         </p>
       ) : null}

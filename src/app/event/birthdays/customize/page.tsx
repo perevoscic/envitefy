@@ -17,6 +17,7 @@ import { useProgressNavigation } from "@/components/UnsavedProgressProvider";
 import { useTemplateEditor, useTemplateState, useTemplateSearchParams } from "@/components/templates/TemplateEditorContext";
 
 import { BIRTHDAY_SAMPLES, birthdaySampleHeadline } from "@/data/birthday-samples";
+import { anniversaryTitle } from "@/lib/anniversary-title";
 
 import { resolveBirthdayHeroAsset, resolveBirthdayTemplateHero } from "@/lib/birthday-hero-asset";
 
@@ -452,7 +453,7 @@ const [newHost, setNewHost] = useTemplateState("newHost", { name: "", role: "" }
     return `/event/${isAnniversaryRoute ? "anniversaries" : "birthdays"}${query ? `?${query}` : ""}`;
   }, [data.date, isAnniversaryRoute, templateEditor]);
   const buildCalendarDetails = () => {
-    const title = data.title || (isAnniversaryRoute ? `${data.childName}’s Anniversary` : "Birthday Event");
+    const title = anniversaryHeadline || data.title || "Birthday Event";
     let start: Date | null = null;
     if (data.date) {
       const tentative = new Date(`${data.date}T${data.time || "17:00"}`);
@@ -747,6 +748,12 @@ const handleGalleryUpload = useCallback(
     BIRTHDAY_DESIGN_BY_ID.get(data.theme.professionalThemeId || "") ||
     null;
   const isAnniversaryDesign = isAnniversaryRoute || activeDesign?.occasion === "Anniversary";
+  const sampleHeadline = !editEventId && (!isAnniversaryDesign || data.childName?.trim())
+    ? birthdaySampleHeadline(data.theme.professionalThemeId, data.childName, data.age)
+    : undefined;
+  const anniversaryHeadline = isAnniversaryDesign
+    ? anniversaryTitle(data.headlineTitle || data.title || sampleHeadline, data.childName, data.age)
+    : undefined;
   const isAdultBirthdayDesign =
     activeDesign?.occasion === "Birthday" && activeDesign.audience === "Adults";
   const celebrationNameLabel = isAnniversaryDesign
@@ -833,9 +840,8 @@ const handleGalleryUpload = useCallback(
           return {
             ...prev,
             ...readEventRsvpContact(existing),
-            childName:
-              existing.birthdayName || existing.childName || existing.name || prev.childName,
-            age: typeof existing.age === "number" ? existing.age : prev.age,
+            childName: existing.birthdayName || existing.childName || existing.name || (isAnniversaryRoute ? "" : prev.childName),
+            age: typeof existing.age === "number" ? existing.age : isAnniversaryRoute ? 0 : prev.age,
             date: existing.date || loadedDate || prev.date,
             time: existing.time || loadedTime || prev.time,
             endTime: existing.endTime ?? loadedEnd.time,
@@ -941,9 +947,8 @@ const handleGalleryUpload = useCallback(
       PROFESSIONAL_THEME_CLASSES[variationIdForSave] ||
       PROFESSIONAL_THEME_CLASSES[data.theme?.professionalThemeId || ""] ||
       null;
-    const celebrationTitle = data.headlineTitle || (!editEventId ? birthdaySampleHeadline(data.theme.professionalThemeId, data.childName, data.age) : undefined) || (isAnniversaryDesign
-      ? `${data.childName}'s ${data.age}${getAgeSuffix(data.age)} Anniversary`
-      : `${data.childName}'s ${data.age}${getAgeSuffix(data.age)} Birthday`);
+    const celebrationTitle = anniversaryHeadline || data.headlineTitle || sampleHeadline ||
+      `${data.childName}'s ${data.age}${getAgeSuffix(data.age)} Birthday`;
     const payload: any = {
       title: celebrationTitle,
       data: {
@@ -1027,12 +1032,14 @@ const handleGalleryUpload = useCallback(
     activeTemplateId,
     activeVariationId,
     isAnniversaryDesign,
+    anniversaryHeadline,
+    sampleHeadline,
     editEventId,
     router,
   ]);
 
-  useEventLocationTimezone({ data, setData, enabled: !loadingExisting, saved: editEventId ? eventHistoryClient.read(`/api/history/${encodeURIComponent(editEventId)}`)?.data : undefined });
-    const editor = useEventPageEditor({ snapshot: { data, activeTemplateId, activeVariationId, newHost, newRegistry }, restoreSnapshot: (snapshot) => { setData(snapshot.data); setActiveTemplateId(snapshot.activeTemplateId); setActiveVariationId(snapshot.activeVariationId); setNewHost(snapshot.newHost); setNewRegistry(snapshot.newRegistry); }, category: isAnniversaryDesign ? "Anniversaries" : "Birthdays", templateId: data.theme.professionalThemeId, eventId: editEventId, historyClient: eventHistoryClient, ready: !loadingExisting, busy: uploadingAssets, onBusyChange: setSubmitting, buildPayload: buildEventPayload, templateCategory: isAnniversaryDesign ? "anniversaries" : "birthdays" });
+  const { resolveForSave } = useEventLocationTimezone({ data, setData, enabled: !loadingExisting, saved: editEventId ? eventHistoryClient.read(`/api/history/${encodeURIComponent(editEventId)}`)?.data : undefined });
+    const editor = useEventPageEditor({ resolveForSave, snapshot: { data, activeTemplateId, activeVariationId, newHost, newRegistry }, restoreSnapshot: (snapshot) => { setData(snapshot.data); setActiveTemplateId(snapshot.activeTemplateId); setActiveVariationId(snapshot.activeVariationId); setNewHost(snapshot.newHost); setNewRegistry(snapshot.newRegistry); }, category: isAnniversaryDesign ? "Anniversaries" : "Birthdays", templateId: data.theme.professionalThemeId, eventId: editEventId, historyClient: eventHistoryClient, ready: !loadingExisting, busy: uploadingAssets, onBusyChange: setSubmitting, buildPayload: buildEventPayload, templateCategory: isAnniversaryDesign ? "anniversaries" : "birthdays" });
 
   useEffect(() => {
     if (galleryIndex >= data.gallery.length) {
@@ -1459,7 +1466,7 @@ const handleGalleryUpload = useCallback(
               template={activeRenderTheme}
               heroImageUrl={data.images.hero || null}
               event={{
-                headlineTitle: data.headlineTitle || (!editEventId ? birthdaySampleHeadline(data.theme.professionalThemeId, data.childName, data.age) : undefined),
+                headlineTitle: anniversaryHeadline || data.headlineTitle || sampleHeadline,
                 date: data.date && data.time ? `${data.date}T${data.time}` : data.date,
                 end: getBirthdayEndLocal(data.date, data.time, data.endTime, data.endDate),
                 location:

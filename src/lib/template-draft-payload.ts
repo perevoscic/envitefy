@@ -23,7 +23,9 @@ export function buildTemplateDraftPayload(
       (data.partner1 ? `${data.partner1} & ${data.partner2 || ""}` : "") ||
       `${info.name} draft`,
   );
-  const timezone = String(data.timezone || data.tz || (category === "signup-forms" ? browserTimezone : ""));
+  const timezone = String(category === "signup-forms"
+    ? data.timezone || data.tz || browserTimezone
+    : data.timezone ?? data.tz ?? "");
   const text = (value: (typeof data)[string]) => (typeof value === "string" ? value : "");
   const localStart = data.date
     ? `${text(data.date)}${data.time ? `T${text(data.time)}` : ""}`

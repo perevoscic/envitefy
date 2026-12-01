@@ -2101,8 +2101,8 @@ const handleGalleryUpload = (e) => {
     return payload;
   }, [templateEditor, buildHistoryPayload, editEventId, router, submitting]);
 
-  useEventLocationTimezone({ data, setData, enabled: !loadingProgress, saved: editEventId ? eventHistoryClient.read(`/api/history/${encodeURIComponent(editEventId)}`)?.data : undefined });
-    const editor = useEventPageEditor({ snapshot: { data, newEvent, newItem, tempHotel, tempAirport }, restoreSnapshot: (snapshot) => { setData(snapshot.data); setNewEvent(snapshot.newEvent); setNewItem(snapshot.newItem); setTempHotel(snapshot.tempHotel); setTempAirport(snapshot.tempAirport); }, category: "Weddings", templateId: data.theme.themeId, eventId: editEventId, historyClient: eventHistoryClient, ready: !loadingProgress, busy: false, onBusyChange: setSubmitting, buildPayload: buildEventPayload, templateCategory: "weddings" });
+  const { resolveForSave } = useEventLocationTimezone({ data, setData, enabled: !loadingProgress, saved: editEventId ? eventHistoryClient.read(`/api/history/${encodeURIComponent(editEventId)}`)?.data : undefined });
+    const editor = useEventPageEditor({ resolveForSave, snapshot: { data, newEvent, newItem, tempHotel, tempAirport }, restoreSnapshot: (snapshot) => { setData(snapshot.data); setNewEvent(snapshot.newEvent); setNewItem(snapshot.newItem); setTempHotel(snapshot.tempHotel); setTempAirport(snapshot.tempAirport); }, category: "Weddings", templateId: data.theme.themeId, eventId: editEventId, historyClient: eventHistoryClient, ready: !loadingProgress, busy: false, onBusyChange: setSubmitting, buildPayload: buildEventPayload, templateCategory: "weddings" });
 
 
 // Render helpers instead of nested components so inputs keep focus across state updates.

@@ -447,6 +447,65 @@ function editorCase(name, run, timeout = 30000) {
 }
 
 test.describe("Event Page editor saves and navigation", () => {
+  for (const width of [1440, 390]) for (const source of ["location", "creation-location"]) {
+    editorCase(`Christmas publication uses ${source} at ${width}px`, async ({ page, base, writes, openControls }) => {
+      const venue = "Community hall";
+      const unmatched = "West entrance";
+      const address = "333 S Franklin St, Tampa, FL 33602";
+      const device = { latitude: 34.05, longitude: -118.24 };
+      const coordinates = [];
+      const context = page.context();
+      await page.setViewportSize({ width, height: 900 });
+      await context.setGeolocation(device);
+      await page.route("**/api/events/timezone", route => {
+        const body = route.request().postDataJSON();
+        if (typeof body.query === "string") {
+          return route.fulfill({ json: { timezone: body.query.includes(address) ? "America/New_York" : null } });
+        }
+        coordinates.push(body);
+        return route.fulfill({ json: { timezone: "America/Los_Angeles" } });
+      });
+      await context.grantPermissions([], { origin: base });
+      await page.goto(`${base}/event/design/customize?templateId=holidays--christmas--community-supper&d=2026-12-25`);
+      await openControls();
+      await page.getByRole("button", { name: /^Event details/ }).click();
+      await page.getByLabel("Event title", { exact: true }).fill("Merry Christmas");
+      await page.getByLabel("Begins", { exact: true }).fill("05:30");
+      await page.getByLabel("End time (optional)", { exact: true }).fill("13:00");
+      await page.getByLabel("Venue", { exact: true }).fill(venue);
+      const location = page.getByLabel("Address or location", { exact: true });
+      await location.fill(unmatched);
+      const publish = page.getByRole("button", { name: "Publish", exact: true });
+      await publish.click();
+      await page.getByRole("alert").filter({ hasText: /event city or full address/i }).first().waitFor();
+      assert.equal(writes.length, 0, "permission denied with an unmatched address leaves the event editable");
+      assert.deepEqual(coordinates, []);
+
+      await context.grantPermissions(["geolocation"], { origin: base });
+      if (source === "location") await location.fill(address);
+      const saved = page.waitForRequest(request => request.url() === `${base}/api/history` && request.method() === "POST");
+      await publish.click();
+      const { data } = (await saved).postDataJSON();
+      assert.equal(data.status, "published");
+      assert.equal(data.date, "2026-12-25");
+      assert.equal(data.time, "05:30");
+      assert.equal(data.venue, venue);
+      assert.equal(data.timezoneSource, source);
+      if (source === "location") {
+        assert.deepEqual(coordinates, [], "a matched address wins even when the device is in another time zone");
+        assert.equal(data.location, address);
+        assert.equal(data.startISO, "2026-12-25T10:30:00.000Z");
+        assert.equal(data.endISO, "2026-12-25T18:00:00.000Z");
+      } else {
+        assert.deepEqual(coordinates, [device], "only the location lookup receives the coordinates");
+        assert.doesNotMatch(JSON.stringify(data), /"latitude"|"longitude"|34\.05|-118\.24/);
+        assert.equal(data.location, unmatched);
+        assert.equal(data.startISO, "2026-12-25T13:30:00.000Z");
+        assert.equal(data.endISO, "2026-12-25T21:00:00.000Z");
+      }
+    });
+  }
+
   editorCase("opening controls waits for the entrance frames and preserves preview return", async ({ page, base, writes, openControls, switchView }) => {
     // A busy renderer can expose the workspace before its entrance frames.
     // Reproduce that window instead of relying on the runner's frame timing.

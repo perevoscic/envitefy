@@ -90,6 +90,28 @@ test("a failed manual save rejects instead of allowing navigation", async (t) =>
   );
 });
 
+test("manual Event Page drafts preserve a permitted creation timezone and leave unresolved local times floating", async t => {
+  const { saveManualEventProgress } = loadTs("src/lib/manual-event-progress.ts");
+  const writes = [];
+  globalThis.window = { dispatchEvent() {} };
+  t.after(() => { delete globalThis.window; });
+  for (const timezone of ["Africa/Lagos", ""]) {
+    const data = { title: "Christmas", date: "2026-12-25", time: "05:30", endTime: "13:00",
+      ...(timezone ? { timezone, timezoneSource: "creation-location", timezoneLocation: "" } : {}) };
+    await saveManualEventProgress({ snapshot: { data }, path: "/event/workshops/customize", category: "Workshops", clientDraftId: "draft",
+      historyFetch: async (_url, options) => {
+        const body = JSON.parse(options.body);
+        writes.push(body.data);
+        return Response.json({ id: "saved", ...body });
+      } });
+  }
+  assert.equal(writes[0].startISO, "2026-12-25T04:30:00.000Z");
+  assert.equal(writes[0].timezoneSource, "creation-location");
+  assert.equal(writes[1].timezone, "");
+  assert.equal(writes[1].startISO, null);
+  assert.equal(writes[1].endISO, null);
+});
+
 test("manual draft saves retain PDF attachments and recover an earlier POST identity", async (t) => {
   const { saveManualEventProgress } = loadTs("src/lib/manual-event-progress.ts");
   const writes = [];

@@ -4,7 +4,7 @@ const React = require("react");
 const { renderToStaticMarkup } = require("react-dom/server");
 const loadTs = require("../../../scripts/lib/event-messages-test-loader.cjs");
 
-function editorHarness({ published = false } = {}) {
+function editorHarness({ published = false, fields = {}, resolveForSave } = {}) {
   const refs = [];
   const states = [];
   const effects = [];
@@ -52,11 +52,11 @@ function editorHarness({ published = false } = {}) {
   function render(ready = true) {
     refIndex = stateIndex = effectIndex = 0;
     // biome-ignore lint/correctness/useHookAtTopLevel: This harness injects synchronous hook state for a native lifecycle test.
-    return useEventPageEditor({ snapshot: { data: { title } }, category: "Birthdays", ready, historyClient,
+    return useEventPageEditor({ snapshot: { data: { title, ...fields } }, category: "Birthdays", ready, historyClient, resolveForSave,
       buildPayload: async () => { builds++; if (failure) throw new Error(failure); return { title, data: { title, nativeValidation: true } }; },
     });
   }
-  return { render, requests, publications, destinations, builds: () => builds, publish: () => publisher(), registered: () => Boolean(publisher),
+  return { render, requests, publications, destinations, builds: () => builds, publish: () => publisher(), resumeDraft: () => publisher(false), registered: () => Boolean(publisher),
     authenticate(nextTitle) { authenticated = true; if (nextTitle) title = nextTitle; },
     fail(message) { failure = message; },
   };
@@ -99,11 +99,81 @@ test("native validation failure after authentication retains editing and perform
   assert.match(retained.error, /Choose a valid end time/);
 });
 
+test("first native template publication waits for location and saves the resolved local time in the snapshot and payload", async t => {
+  const previousWindow = globalThis.window;
+  globalThis.window = { dispatchEvent() {} };
+  t.after(() => { if (previousWindow === undefined) delete globalThis.window; else globalThis.window = previousWindow; });
+  const fields = { date: "2026-12-25", time: "05:30", endTime: "13:00", venue: "Living Faith" };
+  let resolveLookup;
+  const lookup = new Promise(resolve => { resolveLookup = resolve; });
+  const fixture = editorHarness({ fields, resolveForSave: (captured, allowDevice) => {
+    assert.equal(captured.venue, fields.venue);
+    assert.equal(allowDevice, true);
+    return lookup;
+  } });
+  fixture.authenticate();
+  fixture.render();
+  const saving = fixture.publish();
+  assert.equal(fixture.builds(), 0, "media preparation and persistence wait for the lookup");
+  resolveLookup({ timezone: "Africa/Lagos", timezoneSource: "creation-location", timezoneLocation: "" });
+  await saving;
+  const [{ payload, options }] = fixture.publications;
+  assert.equal(payload.data.timezoneSource, "creation-location");
+  assert.equal(payload.data.startISO, "2026-12-25T04:30:00.000Z");
+  assert.equal(payload.data.endISO, "2026-12-25T12:00:00.000Z");
+  assert.equal(options.snapshot.data.time, fields.time);
+  assert.equal(options.snapshot.data.timezone, "Africa/Lagos");
+});
+
+test("published native edits cannot borrow the editor's location and unresolved times never reach the writer", async () => {
+  const fields = { date: "2026-12-25", time: "05:30" };
+  const fixture = editorHarness({ published: true, fields, resolveForSave: async (_captured, allowDevice) => {
+    assert.equal(allowDevice, false);
+    return null;
+  } });
+  fixture.authenticate();
+  await assert.rejects(fixture.render().saveChanges(), /city or full address/);
+  assert.equal(fixture.builds(), 0);
+  assert.equal(fixture.publications.length, 0);
+});
+
 test("draft saves retain their draft-only authentication intent", async () => {
   const fixture = editorHarness();
   await fixture.render().saveDraft();
   assert.deepEqual(fixture.requests, ["save"]);
   assert.equal(fixture.builds(), 0);
+});
+
+test("a first native draft can capture permitted location after sign-in and keep its creation zone after travel", async t => {
+  const previousWindow = globalThis.window;
+  globalThis.window = { dispatchEvent() {}, history: { replaceState() {} }, location: { pathname: "/birthdays/templates/editor" } };
+  t.after(() => { if (previousWindow === undefined) delete globalThis.window; else globalThis.window = previousWindow; });
+  const fields = { date: "2026-12-25", time: "05:30", venue: "Living Faith" };
+  for (const permittedZone of ["Africa/Lagos", ""]) {
+    const draft = editorHarness({ fields, resolveForSave: async (_captured, allowDevice) => {
+      assert.equal(allowDevice, "if-granted");
+      return permittedZone ? { timezone: permittedZone, timezoneSource: "creation-location", timezoneLocation: "" } : null;
+    } });
+    await draft.render().saveDraft();
+    assert.deepEqual(draft.requests, ["save"]);
+    draft.authenticate();
+    draft.render();
+    await draft.resumeDraft();
+    assert.equal(draft.builds(), 0, "draft saving skips the publication builder");
+    const [saved] = draft.publications;
+    assert.equal(saved.status, "draft");
+    assert.equal(saved.payload.data.timezone, permittedZone);
+    assert.equal(saved.payload.data.startISO, permittedZone ? "2026-12-25T04:30:00.000Z" : null);
+    if (permittedZone) {
+      const { createEventTimezoneLookup } = loadTs("src/lib/event-location-timezone-client.ts");
+      const lookup = createEventTimezoneLookup();
+      const reopened = editorHarness({ fields: saved.options.snapshot.data, resolveForSave: (data, allowDevice) => lookup.resolveForSave(data, allowDevice, () => true) });
+      reopened.authenticate();
+      await reopened.render().saveChanges();
+      assert.equal(reopened.publications[0].payload.data.startISO, saved.payload.data.startISO);
+      assert.equal(reopened.publications[0].payload.data.timezoneSource, "creation-location");
+    }
+  }
 });
 
 test("published saves stay in the mounted editor and clear only the saved changes", async (t) => {

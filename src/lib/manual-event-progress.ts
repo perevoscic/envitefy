@@ -97,15 +97,17 @@ export async function saveManualEventProgress({
   const saved = replaceDraftMedia(snapshot, remoteMedia);
   const raw = saved.data || saved;
   const data = raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
-  const timezone = String(data.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone);
+  // Event Page editors resolve their timezone from the venue or the permitted creation location.
+  // Older manual forms use flat snapshots with browser-local times.
+  const timezone = String(data.timezone || (saved.data ? "" : Intl.DateTimeFormat().resolvedOptions().timeZone));
   const date = data.date || data.whenDate;
   const time = data.time || data.startTime;
-  const start = date
+  const start = date && (!time || data.fullDay || timezone)
     ? parseCalendarDateTimeToIso(`${date}${time && !data.fullDay ? `T${time}` : ""}`, timezone)
     : null;
   const endDate = data.endDate || date;
   const end =
-    endDate && data.endTime
+    endDate && data.endTime && timezone
       ? parseCalendarDateTimeToIso(`${endDate}T${data.endTime}`, timezone)
       : null;
   const title = String(data.title || "Event draft");
@@ -175,6 +177,8 @@ export async function saveManualEventProgress({
                 templateId,
                 timezone,
                 tz: timezone,
+                timezoneSource: data.timezoneSource,
+                timezoneLocation: data.timezoneLocation,
                 venue: data.venue || null,
                 location: data.location || null,
                 description: data.description || data.details || null,

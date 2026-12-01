@@ -690,8 +690,8 @@ const handleGalleryUpload = (e) => {
     return payload;
   }, [templateEditor, submitting, data, resolvedTemplateId, editEventId, router, heroImageSrc]);
 
-  useEventLocationTimezone({ data, setData, enabled: !loadingExisting, saved: editEventId ? eventHistoryClient.read(`/api/history/${encodeURIComponent(editEventId)}`)?.data : undefined });
-    const editor = useEventPageEditor({ snapshot: { data, newHost, newRegistry }, restoreSnapshot: (snapshot) => { setData(snapshot.data); setNewHost(snapshot.newHost); setNewRegistry(snapshot.newRegistry); }, category: "Gender Reveal", templateId: resolvedTemplateId, eventId: editEventId, historyClient: eventHistoryClient, ready: !loadingExisting, busy: false, onBusyChange: setSubmitting, buildPayload: buildEventPayload, templateCategory: "gender-reveal" });
+  const { resolveForSave } = useEventLocationTimezone({ data, setData, enabled: !loadingExisting, saved: editEventId ? eventHistoryClient.read(`/api/history/${encodeURIComponent(editEventId)}`)?.data : undefined });
+    const editor = useEventPageEditor({ resolveForSave, snapshot: { data, newHost, newRegistry }, restoreSnapshot: (snapshot) => { setData(snapshot.data); setNewHost(snapshot.newHost); setNewRegistry(snapshot.newRegistry); }, category: "Gender Reveal", templateId: resolvedTemplateId, eventId: editEventId, historyClient: eventHistoryClient, ready: !loadingExisting, busy: false, onBusyChange: setSubmitting, buildPayload: buildEventPayload, templateCategory: "gender-reveal" });
 
   // Render helpers instead of nested components so inputs keep focus across state updates.
   const renderMainMenu = () => (

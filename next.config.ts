@@ -133,6 +133,7 @@ const nextConfig = (phase: string): NextConfig => ({
     "/api/livecard-builder/jobs": [...liveCardRuntimeFiles],
     "/api/livecard-builder/headline": [...liveCardRuntimeFiles],
     "/api/livecard-builder/location": ["./node_modules/geo-tz/data/timezones-1970.geojson.*"],
+    "/api/events/timezone": ["./node_modules/geo-tz/data/timezones-1970.geojson.*"],
     "/api/discovery/**": ["./node_modules/geo-tz/data/timezones-1970.geojson.*"],
     "/api/ingest": ["./node_modules/geo-tz/data/timezones-1970.geojson.*"],
     "/api/parse/*/enrich": ["./node_modules/geo-tz/data/timezones-1970.geojson.*"],

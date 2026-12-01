@@ -1894,8 +1894,8 @@ function createSimpleCustomizePage(config: SimpleTemplateConfig) {
       router,
     ]);
 
-    useEventLocationTimezone({ data, setData, enabled: !loadingExisting, saved: editEventId ? eventHistoryClient.read(`/api/history/${encodeURIComponent(editEventId)}`)?.data : undefined });
-    const editor = useEventPageEditor({ snapshot: { data, advancedState, themeId, discoverySource: loadedDiscoverySource, publicArtifacts: loadedDiscoveryPublicArtifacts }, restoreSnapshot: (snapshot) => { setData(snapshot.data); setAdvancedState(snapshot.advancedState); setThemeId(snapshot.themeId); setLoadedDiscoverySource(snapshot.discoverySource); setLoadedDiscoveryPublicArtifacts(snapshot.publicArtifacts); }, category: config.category, templateId: data.pageTemplateId, eventId: editEventId, historyClient: eventHistoryClient, ready: !loadingExisting, busy: discoverBusy, onBusyChange: setSubmitting, buildPayload: buildEventPayload, templateCategory: "gymnastics", onSaved: () => setDidExplicitSave(true) });
+    const { resolveForSave } = useEventLocationTimezone({ data, setData, enabled: !loadingExisting, saved: editEventId ? eventHistoryClient.read(`/api/history/${encodeURIComponent(editEventId)}`)?.data : undefined });
+    const editor = useEventPageEditor({ resolveForSave, snapshot: { data, advancedState, themeId, discoverySource: loadedDiscoverySource, publicArtifacts: loadedDiscoveryPublicArtifacts }, restoreSnapshot: (snapshot) => { setData(snapshot.data); setAdvancedState(snapshot.advancedState); setThemeId(snapshot.themeId); setLoadedDiscoverySource(snapshot.discoverySource); setLoadedDiscoveryPublicArtifacts(snapshot.publicArtifacts); }, category: config.category, templateId: data.pageTemplateId, eventId: editEventId, historyClient: eventHistoryClient, ready: !loadingExisting, busy: discoverBusy, onBusyChange: setSubmitting, buildPayload: buildEventPayload, templateCategory: "gymnastics", onSaved: () => setDidExplicitSave(true) });
 
     const rsvpCopy = {
       menuTitle: config.rsvpCopy?.menuTitle || "RSVP",

@@ -16,7 +16,7 @@
   <key>NSCameraUsageDescription</key><string>Take a photo of an invitation, flyer or schedule to create an event in Envitefy.</string>
   <key>NSPhotoLibraryUsageDescription</key><string>Choose photos and invitation artwork for your Envitefy events.</string>
   <key>NSMicrophoneUsageDescription</key><string>Record audio when you choose to capture a video for your event.</string>
-  <key>NSLocationWhenInUseUsageDescription</key><string>Use your location when you request nearby venues or driving directions.</string>
+  <key>NSLocationWhenInUseUsageDescription</key><string>Envitefy can use your location to set a new event’s time zone when its address can’t be matched, or to find nearby venues and driving directions.</string>
   <key>UILaunchScreen</key><dict><key>UIColorName</key><string>LaunchBackground</string></dict>
   <key>UIApplicationSceneManifest</key><dict><key>UIApplicationSupportsMultipleScenes</key><false/></dict>
   <key>UISupportedInterfaceOrientations</key><array>

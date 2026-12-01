@@ -175,9 +175,9 @@ export default function SignupForm({
         }),
         credentials: "include",
       });
-      if (!res.ok) {
-        const data = await res.json().catch(() => ({}));
-        const errMsg = data?.error || "Failed to create account";
+      const data = await res.json().catch(() => null);
+      if (!res.ok || data?.ok !== true) {
+        const errMsg = data?.error || "Couldn’t confirm signup. Please try again.";
         setMessage(errMsg);
         setToastText(errMsg);
         setToastOpen(true);
@@ -194,8 +194,8 @@ export default function SignupForm({
         password,
         redirect: false,
         callbackUrl: successRedirectUrl,
-      });
-      if (result?.ok) {
+      }).catch(() => undefined);
+      if (result?.ok && !result.error) {
         if (onAuthenticated) { await onAuthenticated(); return; }
         try {
           localStorage.setItem("welcomeAfterSignup", "1");
@@ -206,9 +206,11 @@ export default function SignupForm({
         window.location.href = successRedirectUrl;
         return;
       }
-      setMessage("Account created, please log in");
+      setMessage("Your account was created. Sign in to continue.");
     } catch (err) {
-      const errorMessage = err instanceof Error ? err.message : "Failed to create account";
+      const errorMessage = err instanceof TypeError
+        ? "Couldn’t confirm signup. Check your connection and try again."
+        : err instanceof Error ? err.message : "Failed to create account";
       setMessage(errorMessage);
       if (!agreeTerms) setLegalError(errorMessage);
     } finally {
@@ -514,7 +516,7 @@ export default function SignupForm({
           </button>
         </p>
         {message && (
-          <p className={cx("text-sm text-muted-foreground", isInlineDark && "!text-white/72")}>
+          <p role="status" className={cx("text-sm text-muted-foreground", isInlineDark && "!text-white/72")}>
             {message}
           </p>
         )}

@@ -12,7 +12,7 @@ import {
 import { parseCalendarDateTimeToIso } from "./calendar-date-time";
 import { readEventResponse } from "./event-response";
 
-export function customEventFieldErrors(page: CustomEventPage, publishing: boolean): Record<string, string> {
+export function customEventFieldErrors(page: CustomEventPage, publishing: boolean, { requireTimezone = true } = {}): Record<string, string> {
   const d = page.details;
   const errors: Record<string, string> = {};
   for (const key of EVENT_DETAIL_FIELDS) {
@@ -25,7 +25,7 @@ export function customEventFieldErrors(page: CustomEventPage, publishing: boolea
       if (!d.date) errors.date = "Add an event date.";
       if (!d.location.trim() && !d.venue.trim()) errors.venue = "Add a venue or location.";
     }
-    if (d.time && !d.timezone) errors.location = "Add the event city or full address so its local time can be confirmed.";
+    if (requireTimezone && d.time && !d.timezone && !errors.location) errors.location = "Add the event city or full address so its local time can be confirmed.";
   }
   for (const key of ["date", "endDate"] as const) {
     if (d[key] && (!/^\d{4}-\d{2}-\d{2}$/.test(d[key]) || !parseCalendarDateTimeToIso(d[key], "UTC")))
@@ -47,15 +47,20 @@ export function customEventFieldErrors(page: CustomEventPage, publishing: boolea
     if (section.body.length > 6000) errors[`section-${i}-body`] = "Keep the section content under 6001 characters.";
   });
   if (!errors.date && !errors.endDate && !errors.time && !errors.endTime) {
-    const canonical = customEventPageData(withCustomEventTimezone(page));
-    if (canonical.end && canonical.start && Date.parse(canonical.end) <= Date.parse(canonical.start))
+    const localRange = d.date && d.time && d.endTime;
+    if (localRange && (publishing || d.timezone) && `${d.endDate || d.date}T${d.endTime}` <= `${d.date}T${d.time}`)
       errors.endTime = "End time must be after the start.";
+    else if (!localRange || (d.timezone && requireTimezone)) {
+      const canonical = customEventPageData(page);
+      if (canonical.end && canonical.start && Date.parse(canonical.end) <= Date.parse(canonical.start))
+        errors.endTime = "End time must be after the start.";
+    }
   }
   return errors;
 }
 
 export function withCustomEventTimezone(page: CustomEventPage): CustomEventPage {
-  // Missing venue zones stay visible for correction; never substitute the host's device zone.
+  // A page can load before the editor verifies its address or creation location.
   return page;
 }
 

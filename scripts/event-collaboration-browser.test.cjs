@@ -81,6 +81,7 @@ test("co-host entry matches the owner event canvas; access and signup/login reta
       const signedInEmail = await page.evaluate(() => sessionStorage.getItem("qa:email"));
       return route.fulfill({ contentType: "application/json", body: JSON.stringify({ title: "Garden party", isSignupForm, ownerName: "Taylor", email: "friend@test.com", available, accepted: acceptedByCurrentUser, acceptedByCurrentUser, href: acceptedByCurrentUser ? "/event/qa-event?tab=event" : null, signedInEmail }) });
     }
+    if (url.pathname === "/api/auth/signup" && request.method() === "POST") return route.fulfill({ json: { ok: true } });
     if (url.pathname.startsWith("/api/auth/") || url.pathname.startsWith("/api/legal/")) return route.fulfill({ contentType: "application/json", body: "{}" });
     if (request.url().startsWith(base)) return route.continue();
     return route.abort();

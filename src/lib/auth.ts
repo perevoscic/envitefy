@@ -229,8 +229,8 @@ export function getAuthOptions(): NextAuthOptions {
               code: err?.code,
               stack: err?.stack,
             });
-            // Returning null triggers CredentialsSignin (401). We just want the *server log* details.
-            return null;
+            // NextAuth exposes this message to the client. Keep underlying service details in the server log.
+            throw new Error("SignInUnavailable");
           }
         },
       }),

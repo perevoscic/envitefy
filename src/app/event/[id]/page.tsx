@@ -2675,7 +2675,8 @@ async function RenderEventPage({
           rsvpPhone: rsvpPhone || undefined,
           rsvpEmail: rsvpEmail || undefined,
           shareUrl,
-          birthdayName: data.birthdayName || data.childName || "Birthday Star",
+          birthdayName: data.birthdayName || data.childName ||
+            (categoryNormalized === "anniversaries" || birthdayThemeId?.endsWith("-anniversary") ? undefined : "Birthday Star"),
           age: data.age,
           party: { ...data.party, ...data.partyDetails },
           goodToKnow: typeof data.goodToKnow === "string" ? data.goodToKnow.trim() : undefined,

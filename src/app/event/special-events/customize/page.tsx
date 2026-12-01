@@ -1008,8 +1008,8 @@ export default function SpecialEventsCustomizePage() {
     return payload;
   }, [submitting, data, editEventId, router, locationParts, savedEventData, loadingExisting, loadError]);
 
-  useEventLocationTimezone({ data, setData, enabled: !loadingExisting, saved: editEventId ? eventHistoryClient.read(`/api/history/${encodeURIComponent(editEventId)}`)?.data : undefined });
-    const editor = useEventPageEditor({ snapshot: { data }, restoreSnapshot: (snapshot) => { setData(snapshot.data); }, category: "Special Events", templateId: "special-events", eventId: editEventId, historyClient: eventHistoryClient, ready: !loadingExisting, busy: false, onBusyChange: setSubmitting, buildPayload: buildEventPayload });
+  const { resolveForSave } = useEventLocationTimezone({ data, setData, enabled: !loadingExisting, saved: editEventId ? eventHistoryClient.read(`/api/history/${encodeURIComponent(editEventId)}`)?.data : undefined });
+    const editor = useEventPageEditor({ resolveForSave, snapshot: { data }, restoreSnapshot: (snapshot) => { setData(snapshot.data); }, category: "Special Events", templateId: "special-events", eventId: editEventId, historyClient: eventHistoryClient, ready: !loadingExisting, busy: false, onBusyChange: setSubmitting, buildPayload: buildEventPayload });
 
   // Filter out unwanted categories and get flat list of themes
   const availableThemes = useMemo(() => {

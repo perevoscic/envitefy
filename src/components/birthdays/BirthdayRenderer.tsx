@@ -7,6 +7,7 @@ import React, { useState, useEffect, useContext, createContext } from "react";
 import EnvitefyEventBranding from "@/components/branding/EnvitefyEventBranding";
 import BirthdayGuestActionsProvider from "./BirthdayGuestActions";
 import { resolveBirthdayHeroAsset } from "@/lib/birthday-hero-asset";
+import { anniversaryTitle } from "@/lib/anniversary-title";
 import BirthdayExperienceBody from "@/components/birthdays/BirthdayExperienceBody";
 import BirthdayExperienceHero from "@/components/birthdays/BirthdayExperienceHero";
 import { BIRTHDAY_DESIGN_BY_ID } from "@/data/birthday-design-catalog";
@@ -176,7 +177,7 @@ type RsvpIntent = Exclude<RsvpResponse, null>;
 
 export default function BirthdayRenderer({
   template,
-  event,
+  event: invitation,
   actions,
   eventId,
   isOwner,
@@ -237,6 +238,9 @@ export default function BirthdayRenderer({
   }, [lightboxImageUrl]);
 
   const catalogDesign = BIRTHDAY_DESIGN_BY_ID.get(template.id);
+  const event = catalogDesign?.occasion === "Anniversary" && invitation.headlineTitle
+    ? { ...invitation, headlineTitle: anniversaryTitle(invitation.headlineTitle, invitation.birthdayName, invitation.age) }
+    : invitation;
 
   const effectiveHero = resolveBirthdayHeroAsset({ customHero: heroImageUrl, savedHero: template.decorations?.heroImage || template.heroImage, catalogHero: catalogDesign?.heroImage });
 

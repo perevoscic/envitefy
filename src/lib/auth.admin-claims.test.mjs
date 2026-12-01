@@ -19,6 +19,8 @@ function harness() {
     "next-auth/providers/credentials": { default: (config) => config },
     "next-auth/providers/google": { default: (config) => config },
     "next/headers": {},
+    "@/lib/google-profile-avatar": {},
+    "@/lib/new-account-notification": {},
     "@/config/feature-visibility": {},
     "@/lib/signup-intent": {},
     "@/lib/legal-acceptance": {},
@@ -32,7 +34,11 @@ function harness() {
     },
     "@/lib/db": {
       getUserIdByEmail: async () => "admin-id",
-      getUserByEmail: async () => ({ primary_signup_source: "legacy", product_scopes: ["snap"] }),
+      getUserByEmail: async () => {
+        if (h.lookupFailure) throw h.lookupFailure;
+        return { id: "host-id", email: "host@example.test", primary_signup_source: "legacy", product_scopes: ["snap"] };
+      },
+      verifyPassword: async password => password === "fixture password",
       getIsAdminByEmail: async (email, options) => {
         h.calls.push({ email, options });
         if (h.error) throw h.error;
@@ -52,10 +58,20 @@ function harness() {
     console: { warn() {}, error() {} },
   }, { filename: filename.pathname });
   h.jwt = module.exports.getAuthOptions().callbacks.jwt;
+  h.authorize = module.exports.getAuthOptions().providers.find(provider => provider.credentials).authorize;
   h.session = module.exports.getAuthOptions().callbacks.session;
   h.token = { email: "admin@example.test" };
   return h;
 }
+
+test("credential rejection and account service failures produce distinct sign-in responses", async () => {
+  const h = harness();
+  const credentials = { email: "host@example.test", password: "fixture password" };
+  assert.equal((await h.authorize(credentials)).id, "host-id");
+  assert.equal(await h.authorize({ ...credentials, password: "other" }), null);
+  h.lookupFailure = new Error("Database connection failed");
+  await assert.rejects(h.authorize(credentials), { message: "SignInUnavailable" });
+});
 
 test("a failed admin lookup denies access but recovers on the next session request", async () => {
   const h = harness();
