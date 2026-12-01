@@ -11,7 +11,8 @@ Next.js export. Do not add Capacitor to this directory.
 
 Pinned toolchain: Gradle 8.14.3 (distribution SHA-256 checked by the wrapper),
 Android Gradle Plugin 8.13.2, Android Browser Helper 2.7.3, compile/target SDK 36,
-minimum SDK 23. JDK 17 or newer is required; the initial build used JDK 21.
+minimum SDK 24 (Android 7.0), as required by Play automatic protection for this app.
+JDK 17 or newer is required; the initial build used JDK 21.
 Install Android SDK Platform 36 and Build Tools 35.0.0 through Android Studio.
 Use Android Studio to set `local.properties`, or set `ANDROID_HOME` to your SDK.
 An example Windows property is `sdk.dir=C\:/Users/you/AppData/Local/Android/Sdk`.
@@ -31,7 +32,7 @@ and `app/build/outputs/bundle/release/app-release.aab` (Play upload).
 Default version is `1.0.3` / code `5`. Increment the code for every subsequent upload:
 
 ```powershell
-.\gradlew.bat --project-cache-dir .gradle-local :app:bundleRelease -PenvitefyVersionCode=6 -PenvitefyVersionName=1.0.4
+.\gradlew.bat --project-cache-dir .gradle-local :app:bundleRelease '-PenvitefyVersionCode=6' '-PenvitefyVersionName=1.0.4'
 ```
 
 ## Upload signing

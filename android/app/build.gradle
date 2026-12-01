@@ -27,7 +27,7 @@ android {
 
     defaultConfig {
         applicationId "com.envitefy.app"
-        minSdk 23
+        minSdk 24
         targetSdk 36
         versionCode releaseVersionCode
         versionName providers.gradleProperty("envitefyVersionName").getOrElse("1.0.3")

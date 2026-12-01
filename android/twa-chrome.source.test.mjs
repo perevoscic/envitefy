@@ -28,6 +28,11 @@ const strings = readFileSync(
   "utf8",
 );
 
+test("the Android minimum SDK meets Play automatic protection requirements", () => {
+  const minimum = buildGradle.match(/^\s*minSdk\s+(\d+)\s*$/m);
+  assert.ok(minimum && Number(minimum[1]) >= 24, "Play automatic protection requires API 24 or higher");
+});
+
 test("location access does not require background access or location hardware", () => {
   for (const feature of ["location", "location.gps", "location.network"]) {
     assert.ok(manifest.includes(`android:name="android.hardware.${feature}" android:required="false"`),
